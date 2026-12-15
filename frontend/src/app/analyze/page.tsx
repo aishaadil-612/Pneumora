@@ -25,10 +25,14 @@ import {
   ChevronRight,
   TrendingUp,
   FileText,
+  User,
+  Download,
+  X,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import DisclaimerBanner from "@/components/DisclaimerBanner";
+import { generateDiagnosticReportPdf } from "@/utils/generateReportPdf";
 
 const LungVisualization3D = dynamic(
   () => import("@/components/LungVisualization3D"),
@@ -82,6 +86,11 @@ export default function AnalyzePage() {
   const [dragOver, setDragOver] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [activeImageView, setActiveImageView] = useState<"triplet" | "overlay">("triplet");
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [patientName, setPatientName] = useState("");
+  const [patientId, setPatientId] = useState("");
+  const [patientNotes, setPatientNotes] = useState("");
+  const [patientNameError, setPatientNameError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handlePredict = useCallback(async (file: File) => {
@@ -154,7 +163,33 @@ export default function AnalyzePage() {
     setResult(null);
     setError(null);
     setFileName(null);
+    setShowReportModal(false);
+    setPatientNameError(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleOpenReportModal = () => {
+    setPatientNameError(null);
+    setShowReportModal(true);
+  };
+
+  const handleGeneratePdf = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!result) return;
+    if (!patientName.trim()) {
+      setPatientNameError("Please enter the patient's full name before generating the report.");
+      return;
+    }
+    generateDiagnosticReportPdf(
+      result,
+      {
+        patientName: patientName.trim(),
+        patientId: patientId.trim() || undefined,
+        notes: patientNotes.trim() || undefined,
+      },
+      fileName
+    );
+    setShowReportModal(false);
   };
 
   const isPneumonia = result?.pred_label === "PNEUMONIA";
@@ -714,11 +749,12 @@ export default function AnalyzePage() {
                       </div>
                     </div>
 
-                    {/* Dribbble button */}
+                    {/* Export Full Report button */}
                     <div className="pt-2">
                       <button
-                        onClick={() => window.print()}
-                        className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-400 hover:from-cyan-400 hover:to-teal-300 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition-all hover:scale-102"
+                        type="button"
+                        onClick={handleOpenReportModal}
+                        className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-400 hover:from-cyan-400 hover:to-teal-300 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20 transition-all hover:scale-102 cursor-pointer"
                       >
                         <span>Export Full Report (PDF)</span>
                         <ArrowRight size={13} />
@@ -733,6 +769,123 @@ export default function AnalyzePage() {
       </div>
 
       <Footer />
+
+      {/* =================================================================
+          PATIENT DETAILS MODAL FOR PDF REPORT GENERATION
+          ================================================================= */}
+      <AnimatePresence>
+        {showReportModal && result && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4"
+            onClick={() => setShowReportModal(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 12 }}
+              transition={{ duration: 0.2 }}
+              className="w-full max-w-md rounded-2xl bg-slate-900 border border-cyan-500/30 shadow-2xl shadow-cyan-500/10 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08] bg-slate-950/60">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                    <FileText size={16} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Generate Diagnostic Report</h3>
+                    <p className="text-[11px] text-slate-400">
+                      Enter patient details to include in the formatted PDF
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowReportModal(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                  aria-label="Close modal"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <form onSubmit={handleGeneratePdf} className="p-6 space-y-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="patient-name" className="block text-xs font-semibold text-slate-200">
+                    Patient Name <span className="text-rose-400">*</span>
+                  </label>
+                  <div className="relative">
+                    <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="patient-name"
+                      type="text"
+                      autoFocus
+                      value={patientName}
+                      onChange={(e) => {
+                        setPatientName(e.target.value);
+                        if (patientNameError) setPatientNameError(null);
+                      }}
+                      placeholder="e.g., John Doe"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-white/[0.1] focus:border-cyan-400 focus:outline-none text-sm text-white placeholder:text-slate-500 transition-colors"
+                    />
+                  </div>
+                  {patientNameError && (
+                    <p className="text-xs text-rose-400 font-medium">{patientNameError}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="patient-id" className="block text-xs font-semibold text-slate-300">
+                    Patient ID / MRN <span className="text-slate-500 font-normal">(Optional)</span>
+                  </label>
+                  <input
+                    id="patient-id"
+                    type="text"
+                    value={patientId}
+                    onChange={(e) => setPatientId(e.target.value)}
+                    placeholder="e.g., MRN-2026-0418"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-white/[0.1] focus:border-cyan-400 focus:outline-none text-sm text-white placeholder:text-slate-500 transition-colors"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="patient-notes" className="block text-xs font-semibold text-slate-300">
+                    Clinical Notes <span className="text-slate-500 font-normal">(Optional)</span>
+                  </label>
+                  <textarea
+                    id="patient-notes"
+                    rows={2}
+                    value={patientNotes}
+                    onChange={(e) => setPatientNotes(e.target.value)}
+                    placeholder="Symptoms, SpO2, or referring physician notes..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-950/80 border border-white/[0.1] focus:border-cyan-400 focus:outline-none text-sm text-white placeholder:text-slate-500 transition-colors resize-none"
+                  />
+                </div>
+
+                <div className="pt-2 flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowReportModal(false)}
+                    className="px-4 py-2.5 rounded-xl border border-white/[0.1] text-xs font-semibold text-slate-300 hover:bg-white/[0.05] transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-400 hover:from-cyan-400 hover:to-teal-300 text-slate-950 font-bold text-xs flex items-center gap-2 shadow-lg shadow-cyan-500/20 transition-all cursor-pointer"
+                  >
+                    <Download size={14} />
+                    <span>Download PDF Report</span>
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
