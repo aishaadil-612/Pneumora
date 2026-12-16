@@ -49,3 +49,10 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Standalone executable build artifacts
+CD_READY/
+packaging/build/
+packaging/pneumora.ico
+frontend/out/
+
